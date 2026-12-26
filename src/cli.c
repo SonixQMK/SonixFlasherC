@@ -9,6 +9,26 @@
 #include <stdlib.h>
 #include <string.h>
 
+static bool parse_interface_number(const char *str, uint8_t *interface_number) {
+  if (!str || !interface_number)
+    return false;
+
+  if (str[0] == '-') {
+    log_error("Invalid interface number: %s (expected 0-255)", str);
+    return false;
+  }
+
+  char *end;
+  unsigned long value = strtoul(str, &end, 0);
+  if (end == str || *end != '\0' || value > UINT8_MAX) {
+    log_error("Invalid interface number: %s (expected 0-255)", str);
+    return false;
+  }
+
+  *interface_number = (uint8_t)value;
+  return true;
+}
+
 static int parse_vid_pid(const char *str, uint16_t *vid, uint16_t *pid) {
   if (!str || !vid || !pid)
     return -1;
@@ -133,6 +153,8 @@ void cli_print_usage(const char *prog_name) {
   printf("  -j, --jumploader         Flash jumploader instead of firmware\n");
   printf("  -r, --reboot TYPE        Request reboot before flashing "
          "(sonix/evision/hfd default: sonix)\n");
+  printf("  -R, --reboot-only TYPE   Send reboot command and exit without flashing\n");
+  printf("  -I, --interface NUMBER   HID interface number (default: 0)\n");
   printf("  -k, --no-offset-check    Skip offset validation for SN32F26X\n");
   printf("  -u, --user-mode          Reboot a device stuck in bootloader "
          "back to user mode (no file needed)\n");
@@ -150,6 +172,7 @@ void cli_print_usage(const char *prog_name) {
   printf("  %s -v 0c45/7010 -f firmware.bin -r sonix\n", prog_name);
   printf("  %s -v 0c45/7040 -u\n", prog_name);
   printf("  %s -v 0c45/7040 -i\n", prog_name);
+  printf("  %s -v 0c45/8006 -I 2 -R hfd\n", prog_name);
 }
 
 bool cli_parse(int argc, char *argv[], cli_args_t *args) {
@@ -166,6 +189,8 @@ bool cli_parse(int argc, char *argv[], cli_args_t *args) {
                                  {"offset", required_argument, NULL, 'o'},
                                  {"jumploader", no_argument, NULL, 'j'},
                                  {"reboot", no_argument, NULL, 'r'},
+                                 {"reboot-only", required_argument, NULL, 'R'},
+                                 {"interface", required_argument, NULL, 'I'},
                                  {"no-offset-check", no_argument, NULL, 'k'},
                                  {"user-mode", no_argument, NULL, 'u'},
                                  {"info", no_argument, NULL, 'i'},
@@ -177,7 +202,7 @@ bool cli_parse(int argc, char *argv[], cli_args_t *args) {
                                  {NULL, 0, NULL, 0}};
 
   int c, idx = 0;
-  while ((c = getopt_long(argc, argv, "v:f:o:jrkuid?lcVh", opts, &idx)) != -1) {
+  while ((c = getopt_long(argc, argv, "v:f:o:jrR:I:kuid?lcVh", opts, &idx)) != -1) {
     switch (c) {
     case 'v':
       if (parse_vid_pid(optarg, &args->vid, &args->pid) != 0)
@@ -185,6 +210,10 @@ bool cli_parse(int argc, char *argv[], cli_args_t *args) {
       break;
 
     case 'f':
+      if (args->mode == CLI_MODE_REBOOT) {
+        log_error("--file cannot be combined with --reboot-only");
+        return false;
+      }
       args->flash.file_path = optarg;
       break;
 
@@ -197,6 +226,10 @@ bool cli_parse(int argc, char *argv[], cli_args_t *args) {
       break;
 
     case 'r':
+      if (args->mode == CLI_MODE_REBOOT) {
+        log_error("--reboot cannot be combined with --reboot-only");
+        return false;
+      }
       args->reboot.requested = true;
       args->reboot.type = "sonix";
 
@@ -208,15 +241,38 @@ bool cli_parse(int argc, char *argv[], cli_args_t *args) {
       }
       break;
 
+    case 'R':
+      if (args->mode != CLI_MODE_FLASH || args->flash.file_path) {
+        log_error("--reboot-only cannot be combined with another operation");
+        return false;
+      }
+      if (!parse_reboot_type(optarg, &args->reboot.type))
+        return false;
+      args->mode = CLI_MODE_REBOOT;
+      break;
+
+    case 'I':
+      if (!parse_interface_number(optarg, &args->interface_number))
+        return false;
+      break;
+
     case 'k':
       args->flash.skip_offset_check = true;
       break;
 
     case 'u':
+      if (args->mode == CLI_MODE_REBOOT) {
+        log_error("--user-mode cannot be combined with --reboot-only");
+        return false;
+      }
       args->mode = CLI_MODE_USER_MODE;
       break;
 
     case 'i':
+      if (args->mode == CLI_MODE_REBOOT) {
+        log_error("--info cannot be combined with --reboot-only");
+        return false;
+      }
       args->mode = CLI_MODE_INFO;
       break;
 
@@ -250,6 +306,14 @@ bool cli_parse(int argc, char *argv[], cli_args_t *args) {
   /* VID/PID always required regardless of mode */
   if (args->vid == 0 || args->pid == 0) {
     log_error("Missing or invalid VID/PID");
+    return false;
+  }
+
+  if (args->mode == CLI_MODE_REBOOT &&
+      (args->reboot.requested || args->flash.file_path ||
+       args->flash.is_jumploader || args->flash.offset != 0 ||
+       args->flash.skip_offset_check)) {
+    log_error("--reboot-only cannot be combined with flashing options");
     return false;
   }
 

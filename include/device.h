@@ -19,8 +19,10 @@
 #define PID_SN34F28X 0x7210
 #define PID_SN32F24XD 0x7220
 
-bool device_open(device_t *dev, uint16_t vid, uint16_t pid);
+bool device_open(device_t *dev, uint16_t vid, uint16_t pid,
+                 uint8_t interface_number);
 void device_close(device_t *dev);
+bool device_request_reboot(device_t *dev, const char *type);
 bool device_init_protocol(device_t *dev, const reboot_config_t *reboot);
 bool device_reboot_to_user_mode(device_t *dev);
 bool device_check_code_option(device_t *dev);

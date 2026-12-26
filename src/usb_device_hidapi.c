@@ -48,8 +48,26 @@ void usb_device_exit(void) {
     log_warn("HID exit failed");
 }
 
-usb_device_t *usb_device_open(uint16_t vid, uint16_t pid) {
-  hid_device *handle = hid_open(vid, pid, NULL);
+usb_device_t *usb_device_open(uint16_t vid, uint16_t pid,
+                              uint8_t interface_number) {
+  struct hid_device_info *devices = hid_enumerate(vid, pid);
+  hid_device *handle = NULL;
+
+  for (struct hid_device_info *device = devices; device;
+       device = device->next) {
+    if (device->interface_number == (int)interface_number) {
+      handle = hid_open_path(device->path);
+      if (handle)
+        break;
+    }
+  }
+
+  /* Some HIDAPI backends do not report an interface number for single-
+   * interface devices. Preserve the historical default-interface behavior. */
+  if (!handle && interface_number == 0)
+    handle = hid_open(vid, pid, NULL);
+
+  hid_free_enumeration(devices);
   if (!handle)
     return NULL;
 

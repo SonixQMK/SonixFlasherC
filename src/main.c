@@ -21,7 +21,7 @@ static void cleanup_and_exit(device_t *dev, char *file_path, int code) {
 static int run_user_mode(cli_args_t *args) {
   device_t dev = {0};
 
-  if (!device_open(&dev, args->vid, args->pid)) {
+  if (!device_open(&dev, args->vid, args->pid, args->interface_number)) {
     cleanup_and_exit(&dev, NULL, 1);
   }
 
@@ -45,7 +45,7 @@ static int run_user_mode(cli_args_t *args) {
 static int run_info(cli_args_t *args) {
   device_t dev = {0};
 
-  if (!device_open(&dev, args->vid, args->pid)) {
+  if (!device_open(&dev, args->vid, args->pid, args->interface_number)) {
     cleanup_and_exit(&dev, NULL, 1);
   }
 
@@ -83,6 +83,27 @@ static int run_info(cli_args_t *args) {
   return 0;
 }
 
+static int run_reboot(cli_args_t *args) {
+  device_t dev = {0};
+
+  if (!device_open(&dev, args->vid, args->pid, args->interface_number)) {
+    cleanup_and_exit(&dev, NULL, 1);
+  }
+
+  log_info("Requesting %s bootloader reboot on interface %u", args->reboot.type,
+           args->interface_number);
+  bool sent = device_request_reboot(&dev, args->reboot.type);
+  device_close(&dev);
+
+  if (!sent) {
+    log_error("Failed to send bootloader reboot command");
+    exit(1);
+  }
+
+  log_info("Bootloader reboot command sent; device may re-enumerate");
+  return 0;
+}
+
 int main(int argc, char *argv[]) {
   if (argc < 2) {
     cli_print_usage(argv[0]);
@@ -102,6 +123,10 @@ int main(int argc, char *argv[]) {
 
   if (args.mode == CLI_MODE_INFO) {
     return run_info(&args);
+  }
+
+  if (args.mode == CLI_MODE_REBOOT) {
+    return run_reboot(&args);
   }
 
   /* Resolve absolute path */
@@ -133,7 +158,7 @@ int main(int argc, char *argv[]) {
 
   /* Open device */
   device_t dev = {0};
-  if (!device_open(&dev, args.vid, args.pid)) {
+  if (!device_open(&dev, args.vid, args.pid, args.interface_number)) {
     cleanup_and_exit(&dev, abs_path, 1);
   }
 
