@@ -148,7 +148,7 @@ void cli_print_usage(const char *prog_name) {
   printf("\n");
   printf("Options:\n");
   printf("  -v, --vid-pid VID/PID    Device VID/PID (required)\n");
-  printf("  -f, --file PATH          Firmware file path (required to flash)\n");
+  printf("  -f, --file PATH          Firmware file path (required only for flashing)\n");
   printf("  -o, --offset ADDR        Flash offset (default: 0)\n");
   printf("  -j, --jumploader         Flash jumploader instead of firmware\n");
   printf("  -r, --reboot [TYPE]      Request reboot before flashing, or reboot only "
@@ -283,19 +283,17 @@ bool cli_parse(int argc, char *argv[], cli_args_t *args) {
     return false;
   }
 
-  /* Without a firmware file, -r selects the reboot-only operation. */
-  if (args->reboot.requested && !args->flash.file_path) {
-    if (args->mode != CLI_MODE_FLASH) {
-      log_error("--reboot cannot be combined with --user-mode or --info");
-      return false;
-    }
-    args->mode = CLI_MODE_REBOOT;
+  /* Reboot-to-bootloader and the explicit user-mode/info operations are exclusive. */
+  if (args->mode != CLI_MODE_FLASH && args->reboot.requested) {
+    log_error("--reboot cannot be combined with --user-mode or --info");
+    return false;
   }
 
-  if (args->mode == CLI_MODE_REBOOT &&
-      (args->flash.file_path || args->flash.is_jumploader || args->flash.offset != 0 ||
+  if (args->mode == CLI_MODE_FLASH && args->reboot.requested &&
+      !args->flash.file_path &&
+      (args->flash.is_jumploader || args->flash.offset != 0 ||
        args->flash.skip_offset_check)) {
-    log_error("--reboot without --file cannot be combined with flashing options");
+    log_error("Flashing options require --file");
     return false;
   }
 
@@ -308,8 +306,9 @@ bool cli_parse(int argc, char *argv[], cli_args_t *args) {
     log_warn("Ignoring -f/--file: not needed for -i/--info");
   }
 
-  /* -f only required when actually flashing */
-  if (args->mode == CLI_MODE_FLASH && !args->flash.file_path) {
+  /* A file is only required when no other operation was requested. */
+  if (args->mode == CLI_MODE_FLASH && !args->flash.file_path &&
+      !args->reboot.requested) {
     log_error("Missing firmware file path (-f/--file)");
     return false;
   }

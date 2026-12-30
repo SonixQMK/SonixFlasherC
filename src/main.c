@@ -125,7 +125,7 @@ int main(int argc, char *argv[]) {
     return run_info(&args);
   }
 
-  if (args.mode == CLI_MODE_REBOOT) {
+  if (!args.flash.file_path) {
     return run_reboot(&args);
   }
 

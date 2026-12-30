@@ -70,7 +70,7 @@ Firmware and jumploader files must be provided as `.bin` files.
 ### Supported options
 
 - `-v, --vid-pid VID/PID`    Device VID/PID in `XXXX/XXXX` format (required unless using a list-only command)
-- `-f, --file PATH`          Firmware `.bin` file path (required for flashing)
+- `-f, --file PATH`          Firmware `.bin` file path (required only for flashing)
 - `-o, --offset ADDR`        Flash offset (default: `0`)
 - `-j, --jumploader`         Flash a jumploader `.bin` image instead of a normal firmware image
 - `-r, --reboot [TYPE]`      Request bootloader reboot before flashing, or reboot only when `--file` is omitted (`sonix`, `evision`, or `hfd`; default: `sonix`)
