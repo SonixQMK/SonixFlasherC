@@ -9,6 +9,26 @@
 #include <stdlib.h>
 #include <string.h>
 
+static bool parse_interface_number(const char *str, uint8_t *interface_number) {
+  if (!str || !interface_number)
+    return false;
+
+  if (str[0] == '-') {
+    log_error("Invalid interface number: %s (expected 0-255)", str);
+    return false;
+  }
+
+  char *end;
+  unsigned long value = strtoul(str, &end, 0);
+  if (end == str || *end != '\0' || value > UINT8_MAX) {
+    log_error("Invalid interface number: %s (expected 0-255)", str);
+    return false;
+  }
+
+  *interface_number = (uint8_t)value;
+  return true;
+}
+
 static int parse_vid_pid(const char *str, uint16_t *vid, uint16_t *pid) {
   if (!str || !vid || !pid)
     return -1;
@@ -128,11 +148,12 @@ void cli_print_usage(const char *prog_name) {
   printf("\n");
   printf("Options:\n");
   printf("  -v, --vid-pid VID/PID    Device VID/PID (required)\n");
-  printf("  -f, --file PATH          Firmware file path (required to flash)\n");
+  printf("  -f, --file PATH          Firmware file path (required only for flashing)\n");
   printf("  -o, --offset ADDR        Flash offset (default: 0)\n");
   printf("  -j, --jumploader         Flash jumploader instead of firmware\n");
-  printf("  -r, --reboot TYPE        Request reboot before flashing "
-         "(sonix/evision/hfd default: sonix)\n");
+  printf("  -r, --reboot [TYPE]      Request reboot before flashing, or reboot only "
+         "when no file is given (sonix/evision/hfd; default: sonix)\n");
+  printf("  -I, --interface NUMBER   HID interface number (default: 0)\n");
   printf("  -k, --no-offset-check    Skip offset validation for SN32F26X\n");
   printf("  -u, --user-mode          Reboot a device stuck in bootloader "
          "back to user mode (no file needed)\n");
@@ -150,6 +171,7 @@ void cli_print_usage(const char *prog_name) {
   printf("  %s -v 0c45/7010 -f firmware.bin -r sonix\n", prog_name);
   printf("  %s -v 0c45/7040 -u\n", prog_name);
   printf("  %s -v 0c45/7040 -i\n", prog_name);
+  printf("  %s -v 0c45/8006 -I 2 -r hfd\n", prog_name);
 }
 
 bool cli_parse(int argc, char *argv[], cli_args_t *args) {
@@ -165,7 +187,8 @@ bool cli_parse(int argc, char *argv[], cli_args_t *args) {
                                  {"file", required_argument, NULL, 'f'},
                                  {"offset", required_argument, NULL, 'o'},
                                  {"jumploader", no_argument, NULL, 'j'},
-                                 {"reboot", no_argument, NULL, 'r'},
+                                 {"reboot", optional_argument, NULL, 'r'},
+                                 {"interface", required_argument, NULL, 'I'},
                                  {"no-offset-check", no_argument, NULL, 'k'},
                                  {"user-mode", no_argument, NULL, 'u'},
                                  {"info", no_argument, NULL, 'i'},
@@ -177,7 +200,7 @@ bool cli_parse(int argc, char *argv[], cli_args_t *args) {
                                  {NULL, 0, NULL, 0}};
 
   int c, idx = 0;
-  while ((c = getopt_long(argc, argv, "v:f:o:jrkuid?lcVh", opts, &idx)) != -1) {
+  while ((c = getopt_long(argc, argv, "v:f:o:jr::I:kuid?lcVh", opts, &idx)) != -1) {
     switch (c) {
     case 'v':
       if (parse_vid_pid(optarg, &args->vid, &args->pid) != 0)
@@ -200,12 +223,19 @@ bool cli_parse(int argc, char *argv[], cli_args_t *args) {
       args->reboot.requested = true;
       args->reboot.type = "sonix";
 
-      if (optind < argc && argv[optind][0] != '-') {
+      if (optarg) {
+        if (!parse_reboot_type(optarg, &args->reboot.type))
+          return false;
+      } else if (optind < argc && argv[optind][0] != '-') {
         if (!parse_reboot_type(argv[optind], &args->reboot.type))
           return false;
-
         optind++;
       }
+      break;
+
+    case 'I':
+      if (!parse_interface_number(optarg, &args->interface_number))
+        return false;
       break;
 
     case 'k':
@@ -253,6 +283,20 @@ bool cli_parse(int argc, char *argv[], cli_args_t *args) {
     return false;
   }
 
+  /* Reboot-to-bootloader and the explicit user-mode/info operations are exclusive. */
+  if (args->mode != CLI_MODE_FLASH && args->reboot.requested) {
+    log_error("--reboot cannot be combined with --user-mode or --info");
+    return false;
+  }
+
+  if (args->mode == CLI_MODE_FLASH && args->reboot.requested &&
+      !args->flash.file_path &&
+      (args->flash.is_jumploader || args->flash.offset != 0 ||
+       args->flash.skip_offset_check)) {
+    log_error("Flashing options require --file");
+    return false;
+  }
+
   /* -u and -i are mutually exclusive with each other and with flashing */
   if (args->mode == CLI_MODE_USER_MODE && args->flash.file_path) {
     log_warn("Ignoring -f/--file: not needed for -u/--user-mode");
@@ -262,8 +306,9 @@ bool cli_parse(int argc, char *argv[], cli_args_t *args) {
     log_warn("Ignoring -f/--file: not needed for -i/--info");
   }
 
-  /* -f only required when actually flashing */
-  if (args->mode == CLI_MODE_FLASH && !args->flash.file_path) {
+  /* A file is only required when no other operation was requested. */
+  if (args->mode == CLI_MODE_FLASH && !args->flash.file_path &&
+      !args->reboot.requested) {
     log_error("Missing firmware file path (-f/--file)");
     return false;
   }

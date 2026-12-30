@@ -40,6 +40,7 @@ static libusb_context *usb_context;
 
 struct usb_device {
   libusb_device_handle *handle;
+  uint8_t interface_number;
   bool interface_claimed;
   bool kernel_driver_detached;
   char error[256];
@@ -122,7 +123,7 @@ static int feature_report_transfer(usb_device_t *dev, uint8_t request_type,
   }
 
   int result = libusb_control_transfer(
-      dev->handle, request_type, request, value, HID_INTERFACE_NUMBER,
+      dev->handle, request_type, request, value, dev->interface_number,
       transfer_data, (uint16_t)transfer_len, HID_CONTROL_TIMEOUT_MS);
 
   if (result < 0) {
@@ -161,7 +162,8 @@ void usb_device_exit(void) {
   usb_context = NULL;
 }
 
-usb_device_t *usb_device_open(uint16_t vid, uint16_t pid) {
+usb_device_t *usb_device_open(uint16_t vid, uint16_t pid,
+                              uint8_t interface_number) {
   if (!usb_context)
     return NULL;
 
@@ -176,10 +178,12 @@ usb_device_t *usb_device_open(uint16_t vid, uint16_t pid) {
     return NULL;
   }
 
-  int result = libusb_kernel_driver_active(dev->handle, HID_INTERFACE_NUMBER);
+  dev->interface_number = interface_number;
+
+  int result = libusb_kernel_driver_active(dev->handle, interface_number);
 
   if (result == 1) {
-    result = libusb_detach_kernel_driver(dev->handle, HID_INTERFACE_NUMBER);
+    result = libusb_detach_kernel_driver(dev->handle, interface_number);
 
     if (result < 0) {
 #ifdef __APPLE__
@@ -202,7 +206,7 @@ usb_device_t *usb_device_open(uint16_t vid, uint16_t pid) {
     return NULL;
   }
 
-  result = libusb_claim_interface(dev->handle, HID_INTERFACE_NUMBER);
+  result = libusb_claim_interface(dev->handle, interface_number);
   if (result < 0) {
 #ifdef __APPLE__
     if (result != LIBUSB_ERROR_ACCESS && result != LIBUSB_ERROR_BUSY) {
@@ -228,12 +232,12 @@ void usb_device_close(usb_device_t *dev) {
 
   if (dev->handle) {
     if (dev->interface_claimed) {
-      libusb_release_interface(dev->handle, HID_INTERFACE_NUMBER);
+      libusb_release_interface(dev->handle, dev->interface_number);
       dev->interface_claimed = false;
     }
 
     if (dev->kernel_driver_detached) {
-      libusb_attach_kernel_driver(dev->handle, HID_INTERFACE_NUMBER);
+      libusb_attach_kernel_driver(dev->handle, dev->interface_number);
       dev->kernel_driver_detached = false;
     }
 

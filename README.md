@@ -70,10 +70,11 @@ Firmware and jumploader files must be provided as `.bin` files.
 ### Supported options
 
 - `-v, --vid-pid VID/PID`    Device VID/PID in `XXXX/XXXX` format (required unless using a list-only command)
-- `-f, --file PATH`          Firmware `.bin` file path (required for flashing)
+- `-f, --file PATH`          Firmware `.bin` file path (required only for flashing)
 - `-o, --offset ADDR`        Flash offset (default: `0`)
 - `-j, --jumploader`         Flash a jumploader `.bin` image instead of a normal firmware image
-- `-r, --reboot TYPE`        Request bootloader reboot before flashing (`sonix`, `evision`, or `hfd`)
+- `-r, --reboot [TYPE]`      Request bootloader reboot before flashing, or reboot only when `--file` is omitted (`sonix`, `evision`, or `hfd`; default: `sonix`)
+- `-I, --interface NUMBER`   HID interface number to open (default: `0`)
 - `-k, --no-offset-check`    Skip offset validation for SN32F26X flows
 - `-u, --user-mode`          Reboot a device back to user mode from bootloader state (no file required)
 - `-i, --info`               Print chip/device info and flash checksum (no file required)
@@ -124,6 +125,14 @@ Notice that some devices support flashing while running their OEM firmware. In t
 
 ```bash
 ./sonixflasher -v 0c45/7040 -f firmware.bin -r sonix
+```
+
+### Request bootloader mode without flashing
+
+Yunzii YZ87 as an example.
+
+```bash
+./sonixflasher -v 0c45/8006 -I 2 -r hfd
 ```
 
 ### Reboot a device back to user mode

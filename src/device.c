@@ -46,7 +46,8 @@ static bool device_send_reboot_cmd(usb_device_t *dev, const char *type) {
   return false;
 }
 
-bool device_open(device_t *dev, uint16_t vid, uint16_t pid) {
+bool device_open(device_t *dev, uint16_t vid, uint16_t pid,
+                 uint8_t interface_number) {
   if (!dev)
     return false;
 
@@ -68,11 +69,12 @@ bool device_open(device_t *dev, uint16_t vid, uint16_t pid) {
       continue;
     }
 
-    dev->handle = usb_device_open(vid, pid);
+    dev->handle = usb_device_open(vid, pid, interface_number);
     if (dev->handle) {
       log_info("Device opened successfully");
       dev->vid = vid;
       dev->pid = pid;
+      dev->interface_number = interface_number;
       return true;
     }
 
@@ -127,6 +129,10 @@ static bool get_firmware_version(device_t *dev, uint8_t *buf) {
   return hid_recv_report(dev->handle, buf, REPORT_SIZE, CMD_GET_FW_VERSION);
 }
 
+bool device_request_reboot(device_t *dev, const char *type) {
+  return dev && dev->handle && device_send_reboot_cmd(dev->handle, type);
+}
+
 bool device_init_protocol(device_t *dev, const reboot_config_t *reboot) {
   if (!dev || !dev->handle)
     return false;
@@ -134,7 +140,7 @@ bool device_init_protocol(device_t *dev, const reboot_config_t *reboot) {
   /* Request reboot if configured */
   if (reboot && reboot->requested) {
     log_info("Requesting bootloader reboot");
-    if (!device_send_reboot_cmd(dev->handle, reboot->type)) {
+    if (!device_request_reboot(dev, reboot->type)) {
       log_error("Reboot request failed");
       return false;
     }

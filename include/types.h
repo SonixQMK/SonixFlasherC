@@ -10,6 +10,7 @@ typedef struct {
   usb_device_t *handle;
   uint16_t vid;
   uint16_t pid;
+  uint8_t interface_number;
   int chip_family;
   uint8_t chip_variant;
   int security_level;

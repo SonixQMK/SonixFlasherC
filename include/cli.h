@@ -24,6 +24,7 @@ typedef struct {
   reboot_config_t reboot;
   uint16_t vid;
   uint16_t pid;
+  uint8_t interface_number;
   bool verbose;
 } cli_args_t;
 
