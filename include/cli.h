@@ -16,7 +16,7 @@ typedef enum {
   CLI_MODE_FLASH,     /* default: flash a firmware/jumploader file */
   CLI_MODE_USER_MODE, /* -u: reboot a stuck-in-bootloader device to user mode */
   CLI_MODE_INFO,      /* -i: print chip/security-level info, no flashing */
-  CLI_MODE_REBOOT,    /* -R: request bootloader reboot, without flashing */
+  CLI_MODE_REBOOT,    /* -r without --file: request bootloader reboot only */
 } cli_mode_t;
 
 typedef struct {
